@@ -103,7 +103,7 @@ pipeline {
                     code=$(curl -s -o /dev/null --max-time 20 -w "%{http_code}" ${SERVER_URL}/)
                     [ "$code" = "404" ] || { echo "server: unexpected HTTP ${code}"; exit 1; }
                     # Protocol smoke test against the deployed server, using the test script shipped in the image.
-                    docker run --rm --network host ${IMAGE_SERVER}:${TAG} sh -c "sed 's#ws://localhost:8080#ws://10.10.10.221:8080#' smoke-test.js > /tmp/smoke.js && node /tmp/smoke.js"
+                    docker run --rm --network host ${IMAGE_SERVER}:${TAG} node smoke-test.js ws://10.10.10.221:8080
                 '''
             }
         }

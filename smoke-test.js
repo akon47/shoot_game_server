@@ -1,10 +1,12 @@
 // 신규 기능 프로토콜 스모크 테스트 (수동 실행용: node smoke-test.js)
-// 서버가 8080 포트에서 실행 중이어야 한다.
+// 서버가 8080 포트에서 실행 중이어야 한다. 다른 서버: node smoke-test.js ws://host:8080
 const WebSocket = require("ws");
 
 const received = {};
 let myId = undefined;
-const ws = new WebSocket("ws://localhost:8080");
+// 접속 주소: 첫 번째 인자 > SMOKE_WS_URL 환경변수 > 로컬 서버
+const wsUrl = process.argv[2] || process.env.SMOKE_WS_URL || "ws://localhost:8080";
+const ws = new WebSocket(wsUrl);
 
 function send(type, data) {
   ws.send(JSON.stringify({ type, data }));

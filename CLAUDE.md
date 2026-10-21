@@ -20,7 +20,18 @@ npm start          # 서버 실행 (node server.js, 포트 8080)
 ```
 
 서버는 8080 포트에 HTTP 서버를 띄우고 그 위에 WebSocket(ws 라이브러리)을 올린다.
-HTTPS/WSS 인증서 경로는 `websocket-server.js`에 주석 처리되어 있다(운영 배포 시 사용).
+운영에서는 TLS 를 nginx 관문이 종료하고 평문 8080 으로 프록시하므로 `websocket-server.js` 의 HTTPS 주석은 쓰지 않는다.
+
+## 배포 (Jenkins → Docker → VM)
+
+- `master` 에 push 하면(이 저장소든 `../shoot_game` 이든) Jenkins 잡 `shoot-game`(build.kimhwan.kr)이 돈다. 정의는 `Jenkinsfile`.
+  두 저장소를 나란히 checkout → `Dockerfile` 의 `test` 스테이지(서버 기동 + `smoke-test.js`) → 이미지
+  `akon47/shoot-game-server`, `akon47/shoot-game-web`(클라이언트 저장소의 Dockerfile) 푸시 → shoot-game VM(10.10.10.221,
+  사용자 `deploy`, `/srv/shoot-game`)에 `deploy/` 복사 후 `deploy.sh`(compose pull/up) → 배포된 서버에 스모크 테스트.
+- 서버 이미지의 빌드 컨텍스트는 **두 저장소를 담은 부모 디렉터리**다(형제 디렉터리 require 때문):
+  `docker build -f shoot_game_server/Dockerfile --target runtime -t akon47/shoot-game-server:dev .`
+- 채팅 기록 `datas/` 는 VM 의 `/srv/shoot-game/data` 볼륨에 남는다. 컨테이너는 `node` 사용자로 돈다.
+- 예전 pm2 + `deploy.sh`(git pull) 방식은 폐기했다. 운영 서버에서 직접 코드를 고치지 말고 커밋해서 배포한다.
 
 ## 파일 구성 (책임별 CommonJS 모듈)
 

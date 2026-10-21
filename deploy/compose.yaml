@@ -1,0 +1,37 @@
+# shoot-game VM (10.10.10.221). TLS is terminated by the nginx gateway LXC, which proxies
+#   shootgame.kimhwan.kr    -> http://10.10.10.221:80    (web: static client)
+#   ws.shootgame.kimhwan.kr -> http://10.10.10.221:8080  (server: WebSocket)
+# Deployed by Jenkins (WEB_TAG=<n> SERVER_TAG=<n> ./deploy.sh). Chat history persists in ./data.
+name: shoot-game
+
+services:
+  web:
+    image: akon47/shoot-game-web:${WEB_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "10.10.10.221:80:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  server:
+    image: akon47/shoot-game-server:${SERVER_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "10.10.10.221:8080:8080"
+    volumes:
+      - ./data:/app/shoot_game_server/datas
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/').then(r => process.exit(r.status === 404 ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3

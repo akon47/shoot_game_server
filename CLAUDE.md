@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 `../shoot_game/map_office.js` 의 맵 데이터를 직접 require 한다.
 **클라이언트 저장소가 같은 부모 폴더에 clone 되어 있지 않으면 서버가 기동되지 않는다.**
 
-- 데모: https://shootgame.kimhwan.kr/
+- 데모: https://shootgame.kimhwan.com/
 - 테스트 코드 없음, 린트 설정 없음.
 
 ## 명령어
@@ -24,7 +24,7 @@ npm start          # 서버 실행 (node server.js, 포트 8080)
 
 ## 배포 (Jenkins → Docker → VM)
 
-- `master` 에 push 하면(이 저장소든 `../shoot_game` 이든) Jenkins 잡 `shoot-game`(build.kimhwan.kr)이 돈다. 정의는 `Jenkinsfile`.
+- `master` 에 push 하면(이 저장소든 `../shoot_game` 이든) Jenkins 잡 `shoot-game`(build.kimhwan.com)이 돈다. 정의는 `Jenkinsfile`.
   두 저장소를 나란히 checkout → `Dockerfile` 의 `test` 스테이지(서버 기동 + `smoke-test.js`) → 이미지
   `akon47/shoot-game-server`, `akon47/shoot-game-web`(클라이언트 저장소의 Dockerfile) 푸시 → shoot-game VM(10.10.10.221,
   사용자 `deploy`, `/srv/shoot-game`)에 `deploy/` 복사 후 `deploy.sh`(compose pull/up) → 배포된 서버에 스모크 테스트.

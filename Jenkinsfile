@@ -1,5 +1,5 @@
 // shoot-game CI/CD (one job for both repositories), same shape as funcia / visit-counter:
-//   push to shoot_game or shoot_game_server (master) → Jenkins (build.kimhwan.kr)
+//   push to shoot_game or shoot_game_server (master) → Jenkins (build.kimhwan.com)
 //   → protocol smoke test inside `docker build` → images → Docker Hub (akon47/shoot-game-web, akon47/shoot-game-server)
 //   → ssh into the VM (10.10.10.221) → docker compose pull/up → smoke test against the deployed server.
 // Both repos are checked out side by side because the server requires ../shoot_game/map_*.js.

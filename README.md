@@ -2,7 +2,7 @@
 nodejs server for shoot_game.
 
 ## 🚀 Demo
-https://shootgame.kimhwan.kr/
+https://shootgame.kimhwan.com/
 
 ## Run locally
 
@@ -16,9 +16,9 @@ npm test           # protocol smoke test (server must be running)
 ## Deployment
 
 Pushing to `master` of this repo or of `shoot_game` triggers the Jenkins job `shoot-game`
-(build.kimhwan.kr): it runs the smoke test inside `docker build`, pushes `akon47/shoot-game-server`
+(build.kimhwan.com): it runs the smoke test inside `docker build`, pushes `akon47/shoot-game-server`
 and `akon47/shoot-game-web`, then deploys both with `deploy/compose.yaml` on the shoot-game VM
-(10.10.10.221). The gateway proxies `shootgame.kimhwan.kr` → web:80 and `ws.shootgame.kimhwan.kr` → server:8080.
+(10.10.10.221). The gateway proxies `shootgame.kimhwan.com` → web:80 and `ws.shootgame.kimhwan.com` → server:8080.
 Chat history (`datas/`) persists in `/srv/shoot-game/data` on the VM.
 
 Build images by hand from the directory that contains both checkouts:

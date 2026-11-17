@@ -10,9 +10,9 @@ module.exports = function createWebSocketServer(port) {
   // 운영 배포(HTTPS/WSS) 시 letsencrypt 인증서를 사용한다:
   // const fs = require("fs");
   // const options = {
-  //   ca: fs.readFileSync("/etc/letsencrypt/live/kimhwan.kr/fullchain.pem"),
-  //   key: fs.readFileSync("/etc/letsencrypt/live/kimhwan.kr/privkey.pem"),
-  //   cert: fs.readFileSync("/etc/letsencrypt/live/kimhwan.kr/fullchain.pem"),
+  //   ca: fs.readFileSync("/etc/letsencrypt/live/kimhwan.com/fullchain.pem"),
+  //   key: fs.readFileSync("/etc/letsencrypt/live/kimhwan.com/privkey.pem"),
+  //   cert: fs.readFileSync("/etc/letsencrypt/live/kimhwan.com/fullchain.pem"),
   // };
   // const server = require("https").createServer(options, requestHandler);
 

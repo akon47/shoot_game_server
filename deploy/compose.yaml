@@ -2,7 +2,8 @@
 #   shootgame.kimhwan.com    -> http://10.10.10.221:80    (web: static client)
 #   ws.shootgame.kimhwan.com -> http://10.10.10.221:8080  (server: WebSocket)
 # Deployed by Jenkins (WEB_TAG=<n> SERVER_TAG=<n> ./deploy.sh). Chat history and the leaderboard persist in ./data.
-# secrets/anthropic-api-key (deploy 600) is the Claude key for bot replies; empty = rule-based replies only.
+# secrets/hq-llm-token (hq subscription relay, preferred) and secrets/anthropic-api-key (API) let bots chat with Claude;
+# both empty = rule-based lines only. Both are deploy 600.
 name: shoot-game
 
 services:
@@ -27,6 +28,7 @@ services:
     # 봇이 사람 채팅에 Claude 로 대답할 때 쓰는 키(없거나 비어 있으면 규칙 기반 대답만). deploy.sh 가 빈 파일이라도 만들어 둔다.
     secrets:
       - anthropic_api_key
+      - hq_llm_token
     healthcheck:
       test:
         [
@@ -43,3 +45,6 @@ services:
 secrets:
   anthropic_api_key:
     file: ./secrets/anthropic-api-key
+  # hq 의 Claude 창구(구독) 서비스 토큰 — 있으면 API 키보다 먼저 쓴다(ops 의 tools/hqllm.py issue shoot-game)
+  hq_llm_token:
+    file: ./secrets/hq-llm-token

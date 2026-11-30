@@ -48,7 +48,7 @@ npm start          # 서버 실행 (node server.js, 포트 8080)
 | `monsters.js` | PvE 침공: 스켈레톤 떼 스폰/추격/접촉공격 + 침공 디렉터(웨이브). `start()`로 기동 |
 | `rounds.js` | 라운드 타이머/우승자 발표/킬스트릭 공지, 라운드 모드 로테이션(`MODE_ROTATION`: 개인전·협동 생존전), 판 결과(`round_result`). `start()`로 기동 |
 | `leaderboard.js` | 순위표: 사람(USER_)의 하루(KST)별 킬·해골·데스·최고 연속 킬·승리와 생존전 팀 기록을 `datas/leaderboard.json` 에 저장(14일) |
-| `bot-chat.js` | 봇 채팅: 상황(입장·킬·죽음·연속 킬·침공·라운드·웨이브·사람 입장)에 맞춘 말, 사람이 없으면 침묵, 속도 제한·반복 금지. 사람 채팅에는 Claude Haiku(`/run/secrets/anthropic_api_key`, 하루 300회 상한)로 대답하고, 키가 없거나 실패하면 규칙 기반 대답 |
+| `bot-chat.js` | 봇 채팅: 상황(입장·킬·죽음·연속 킬·침공·라운드·웨이브·사람 입장)에 맞춘 말, 사람이 없으면 침묵, 속도 제한·반복 금지. 사람 채팅에는 Claude Haiku 로 대답(하루 100회)하고, 사람이 있을 때 5~10분마다 봇끼리 잡담 장면(호출 1건 = 2~4줄, 하루 50회 — 봇이 봇 말에 다시 대답하지 않아 연쇄가 없다). Claude 는 hq 창구(`/run/secrets/hq_llm_token`, 구독) 먼저, 없으면 API 키(`/run/secrets/anthropic_api_key`). 모델 출력은 `이름: 말` 줄만 받아 쓰고 나머지는 버린다. 둘 다 없거나 실패하면 규칙 기반 대답 |
 | `websocket-server.js` | HTTP 서버 + ws WebSocketServer 생성 팩토리 (`require(...)(port)`) |
 | `map-helper.js` | 맵 그리드 로드, A* 길찾기(pathfinding 패키지), 벽 히트박스→세그먼트 변환 |
 | `utils.js` | 기하 유틸: `shootIntersection`, `getDistance`, `getRayIntersection`, `normalizeAngleDeg` |

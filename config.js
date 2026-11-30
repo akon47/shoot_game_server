@@ -144,9 +144,17 @@ module.exports = {
   BOT_CHAT_IDLE_MAX: 160 * 1000,
   // 사람 채팅에 Claude 로 대답하기(키 파일이 있을 때만). 비용 상한.
   BOT_LLM_MODEL: "claude-haiku-5-5",
-  BOT_LLM_DAILY_LIMIT: 300, // 하루(KST) 최대 호출 수
+  // hq 의 Claude 창구(구독, 내부망). 토큰 파일이 있으면 이쪽을 먼저 쓰고, 없으면 API 키.
+  // hq 는 이 서비스에 하루 150건(tools/hqllm.py issue --daily 150)과 전체 공용 400건 상한을 건다.
+  HQ_LLM_BASE_URL: process.env.HQ_LLM_BASE_URL || "http://10.10.10.226:8080/internal",
+  BOT_LLM_DAILY_LIMIT: 100, // 사람에게 대답하기: 하루(KST) 최대 호출 수
   BOT_LLM_PER_MINUTE: 6,
   BOT_LLM_REPLY_CHANCE: 0.75, // 봇 이름을 부르지 않은 사람 채팅에 대답할 확률(부르면 항상)
+  // 봇끼리 잡담 장면: 호출 1건으로 2~4줄을 한꺼번에 만든다(봇이 봇의 말에 다시 대답하지 않으니 연쇄가 없다).
+  // 사람이 있을 때만, 이 간격으로.
+  BOT_SCENE_MIN: 5 * 60 * 1000,
+  BOT_SCENE_MAX: 10 * 60 * 1000,
+  BOT_SCENE_DAILY_LIMIT: 50,
 
   // 채팅
   CHAT_HISTORY_LIMIT: 100, // 보관/전송할 최근 채팅 수

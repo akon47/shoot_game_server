@@ -46,7 +46,9 @@ npm start          # 서버 실행 (node server.js, 포트 8080)
 | `ai.js` | AI 봇 FSM, 입퇴장, 이동/분리, 시야 판정. `start()`로 기동 |
 | `items.js` | 아이템 스폰/획득 판정. `start()`로 기동 |
 | `monsters.js` | PvE 침공: 스켈레톤 떼 스폰/추격/접촉공격 + 침공 디렉터(웨이브). `start()`로 기동 |
-| `rounds.js` | 라운드 타이머/우승자 발표/킬스트릭 공지. `start()`로 기동 |
+| `rounds.js` | 라운드 타이머/우승자 발표/킬스트릭 공지, 라운드 모드 로테이션(`MODE_ROTATION`: 개인전·협동 생존전), 판 결과(`round_result`). `start()`로 기동 |
+| `leaderboard.js` | 순위표: 사람(USER_)의 하루(KST)별 킬·해골·데스·최고 연속 킬·승리와 생존전 팀 기록을 `datas/leaderboard.json` 에 저장(14일) |
+| `bot-chat.js` | 봇 채팅: 상황(입장·킬·죽음·연속 킬·침공·라운드·웨이브·사람 입장)에 맞춘 말, 사람이 없으면 침묵, 속도 제한·반복 금지. 사람 채팅에는 Claude Haiku(`/run/secrets/anthropic_api_key`, 하루 300회 상한)로 대답하고, 키가 없거나 실패하면 규칙 기반 대답 |
 | `websocket-server.js` | HTTP 서버 + ws WebSocketServer 생성 팩토리 (`require(...)(port)`) |
 | `map-helper.js` | 맵 그리드 로드, A* 길찾기(pathfinding 패키지), 벽 히트박스→세그먼트 변환 |
 | `utils.js` | 기하 유틸: `shootIntersection`, `getDistance`, `getRayIntersection`, `normalizeAngleDeg` |
@@ -70,14 +72,20 @@ shooterId)` 훅만 호출한다. 반대로 몬스터의 접촉 공격은 `monste
 
 - 클라이언트 → 서버: `user_init`, `user_position`, `user_speed`, `user_name`,
   `user_chat`, `user_direction`, `user_character`, `user_weapon`, `user_shoot`,
-  `user_melee_attack`, `user_reload`, `user_disconnected`, `echo`
+  `user_melee_attack`, `user_reload`, `user_disconnected`, `echo`, `leaderboard_get`
+- 접속한 클라이언트는 시작 화면에서 "게임 시작"을 눌러 `user_init` 을 보낼 때까지 관전 상태다(`spawned=false`, hp 0 — 봇·몬스터가 노리지 않고 다른 사람 목록에 안 나온다).
 - 서버 → 클라이언트(브로드캐스트): `user_connected`, `user_count`, `user_hp`,
   `user_die`, `user_kill`, `user_death`, `user_chat`, `user_chat_history`, `id`,
   `item_list`(접속 시 스냅샷)/`item_spawn`/`item_picked`, `round_info`,
   `server_notice`(킬스트릭/라운드/침공 공지 — `{key, params}` 구조, 문구는 클라이언트
   locale_class.js 가 언어별로 렌더링), `ammo_refill`(획득자에게만 단독 전송),
   `monster_list`(접속 시 스냅샷)/`monster_spawn`/`monster_positions`(30fps 묶음)/
-  `monster_hp`/`monster_attack`/`monster_die`(PvE 침공, 100% 서버 권위)
+  `monster_hp`/`monster_attack`/`monster_die`(PvE 침공, 100% 서버 권위),
+  `round_info`(`remainMs`, `map`, `mode`, `wave`), `round_result`(라운드 끝, 사람마다: 순위·킬·데스·최고 연속 킬·상위 3명·다음 맵/모드),
+  `leaderboard`(접속 시·라운드 끝·요청 시: `today`/`week`/`survival`), `wave_info`(생존전 웨이브 `{wave, cleared, remaining}`),
+  `server_notice` 키 추가: `survival_start`, `survival_end`, `wave_start`, `wave_cleared`
+- 협동 생존전(`mode: "survival"`, 세 판에 한 번): 사람·봇끼리 피해 없음(`combat.applyDamage`), 봇은 몬스터만 노림, 일반 침공은 쉬고
+  `monsters.js` 의 생존 디렉터가 웨이브를 이어 보낸다(웨이브마다 수·체력·속도 증가). 팀이 버틴 웨이브 수가 순위표의 생존 기록이 된다.
   외에 위 상태 메시지들을 그대로 중계
 - `user_shoot`의 `data.targetPoints`는 배열(샷건 펠릿 7개, 그 외 1개).
   펠릿마다 `shootProcess`를 호출한다. 클라·서버의 `SHOTGUN_PELLET_COUNT`/산탄각은 동일 값 유지.

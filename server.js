@@ -22,6 +22,8 @@ const items = require("./items");
 const monsters = require("./monsters");
 const rounds = require("./rounds");
 const mapHelper = require("./map-helper");
+const leaderboard = require("./leaderboard");
+const botChat = require("./bot-chat");
 
 const wss = require("./websocket-server")(config.PORT);
 
@@ -46,7 +48,11 @@ wss.on("connection", function connection(ws) {
     weapon: "",
     kill: 0,
     death: 0,
-    hp: 100.0,
+    // 시작 화면에서 "게임 시작"을 눌러 user_init 이 올 때까지는 관전 상태:
+    // hp 0 이라 봇·몬스터가 노리지 않고 피해도 받지 않는다.
+    hp: 0,
+    spawned: false,
+    greeted: false,
     streak: 0,
     invincibleUntil: 0,
   };
@@ -56,13 +62,15 @@ wss.on("connection", function connection(ws) {
   // 접속 직후 스냅샷 전송.
   // round_info(현재 맵 포함)를 id보다 먼저 보내야 클라이언트가
   // 올바른 맵 위에서 첫 스폰(user_init)을 한다.
-  net.sendTo(client, "round_info", {
-    remainMs: rounds.getRemainMs(),
-    map: mapHelper.getActiveMapName(),
-  });
+  net.sendTo(client, "round_info", rounds.getRoundInfo());
   net.sendTo(client, "user_chat_history", chatStore.getRecentChats());
   net.sendTo(client, "item_list", items.getItemsSnapshot());
   net.sendTo(client, "monster_list", monsters.getMonstersSnapshot());
+  const survival = monsters.getSurvivalStatus();
+  if (survival) {
+    net.sendTo(client, "wave_info", survival);
+  }
+  net.sendTo(client, "leaderboard", leaderboard.snapshot());
   net.sendTo(client, "id", id);
 
   ws.on("message", function incoming(message) {
@@ -123,11 +131,15 @@ function handleMessage(client, msg, rawMessage) {
       break;
 
     case "user_init":
+      if (!msg.data) {
+        break;
+      }
       client.x = msg.data.x;
       client.y = msg.data.y;
       client.speedX = msg.data.speedX;
       client.speedY = msg.data.speedY;
-      client.name = msg.data.name;
+      client.name = leaderboard.cleanName(msg.data.name);
+      client.spawned = true;
       client.direction = msg.data.direction;
       client.character = msg.data.character;
       client.weapon = msg.data.weapon;
@@ -137,13 +149,19 @@ function handleMessage(client, msg, rawMessage) {
 
       net.sendAll("user_connected", buildPlayerSnapshot(client));
 
-      // 본인에게 현재 접속 중인 모든 플레이어(사람 + AI) 스냅샷 전송
+      // 본인에게 현재 접속 중인 모든 플레이어(사람 + AI) 스냅샷 전송(아직 시작 화면에 있는 사람은 빼고)
       state.forEachPlayer(state.clients, function (other) {
-        net.sendTo(client, "user_connected", buildPlayerSnapshot(other));
+        if (other.spawned) {
+          net.sendTo(client, "user_connected", buildPlayerSnapshot(other));
+        }
       });
       state.forEachPlayer(state.aiPlayers, function (aiPlayer) {
         net.sendTo(client, "user_connected", buildPlayerSnapshot(aiPlayer));
       });
+      if (!client.greeted) {
+        client.greeted = true;
+        botChat.onHumanJoined(client);
+      }
       break;
 
     case "user_position":
@@ -166,27 +184,35 @@ function handleMessage(client, msg, rawMessage) {
       break;
 
     case "user_name":
-      client.name = msg.data.name;
+      client.name = leaderboard.cleanName(msg.data && msg.data.name);
       net.sendAll("user_name", { id: id, name: client.name });
       break;
 
     case "user_chat": {
-      // XSS 방지를 위해 브로드캐스트 전에 이스케이프한다
-      const chat = msg.data.chat.replace(/</gi, "&lt;").replace(/>/gi, "&gt;");
-      if (chat.charAt(0) === "/") {
+      const raw = msg.data && typeof msg.data.chat === "string" ? msg.data.chat.trim() : "";
+      if (!raw || raw.charAt(0) === "/") {
         // "/" 로 시작하는 메시지는 명령어로 예약 (아직 미구현)
         break;
       }
+      const text = raw.slice(0, config.CHAT_MAX_LENGTH);
+      // XSS 방지를 위해 브로드캐스트 전에 이스케이프한다
       const chatData = {
         id: id,
         name: client.name,
-        chat: chat,
+        chat: text.replace(/</gi, "&lt;").replace(/>/gi, "&gt;"),
         date: Date.now(),
       };
       net.sendAll("user_chat", chatData);
       chatStore.append(chatData);
+      if (client.spawned) {
+        botChat.onHumanChat(client, text);
+      }
       break;
     }
+
+    case "leaderboard_get":
+      net.sendTo(client, "leaderboard", leaderboard.snapshot());
+      break;
 
     case "user_direction":
       client.direction = msg.data.direction;
@@ -251,8 +277,26 @@ rounds.onRoundEnd(function () {
   items.resetForNewMap();
   monsters.resetForNewMap();
 });
+rounds.onRoundStart(function (mode) {
+  monsters.onRoundStart(mode);
+});
+
+// 순위표는 라운드가 끝날 때 모두에게 새로 보낸다
+rounds.onRoundEnd(function () {
+  setTimeout(function () {
+    net.sendAll("leaderboard", leaderboard.snapshot());
+  }, 500);
+});
+
+process.on("SIGTERM", function () {
+  leaderboard.save();
+  setTimeout(function () {
+    process.exit(0);
+  }, 300);
+});
 
 // 서브시스템 시작
+botChat.start();
 ai.start();
 items.start();
 monsters.start();

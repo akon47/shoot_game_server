@@ -4,10 +4,10 @@
   "description": "WebSocket server for shoot_game (2D multiplayer shooting web game)",
   "main": "server.js",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "pathfinding": "^0.4.18",
     "ws": "^7.2.1"
   },
-  "devDependencies": {},
   "scripts": {
     "start": "node server.js",
     "test": "node smoke-test.js"

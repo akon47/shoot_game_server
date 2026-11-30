@@ -4,7 +4,7 @@
 // "클라이언트와 동일 값 유지"라고 표시된 값은 클라이언트 저장소의 해당 파일과 같이 수정해야 한다.
 
 module.exports = {
-  PORT: 8080,
+  PORT: Number(process.env.PORT) || 8080,
 
   // 전투
   SPAWN_PROTECTION_DURATION: 3000, // 스폰/리스폰 직후 무적 시간(ms). 클라이언트 system_class.js 와 동일 값 유지
@@ -43,8 +43,6 @@ module.exports = {
   AI_JOIN_INTERVAL_MAX: 80 * 1000, // 다음 입장 시도까지 최대 간격(ms)
   AI_STAY_DURATION_MIN: 2 * 60 * 1000, // 입장 후 머무는 최소 시간(ms)
   AI_STAY_DURATION_MAX: 7 * 60 * 1000, // 입장 후 머무는 최대 시간(ms)
-  AI_GREETING_CHANCE: 0.4, // 입장 시 인사 채팅 확률
-  AI_FAREWELL_CHANCE: 0.35, // 퇴장 전 작별 채팅 확률
 
   AI_NAME_POOL: [
     "초코우유",
@@ -76,24 +74,6 @@ module.exports = {
     "DancingPotato",
     "Bro",
     "Ballmer",
-  ],
-  AI_GREETINGS: [
-    "ㅎㅇ",
-    "ㅎㅇㅎㅇ",
-    "안녕하세요",
-    "hi",
-    "hello~",
-    "왔습니다",
-    "다들 ㅎㅇ",
-  ],
-  AI_FAREWELLS: [
-    "ㅂㅂ",
-    "전 이만",
-    "bye",
-    "gg",
-    "밥먹으러 갑니다",
-    "잘있어요~",
-    "나중에 또 봐요",
   ],
   AI_WEAPONS: ["handgun", "rifle", "shotgun"],
 
@@ -139,6 +119,36 @@ module.exports = {
   // 현재 언어로 렌더링한다 (killstreak_{n} 키 — 양쪽 같이 수정)
   KILLSTREAK_MILESTONES: [3, 5, 7, 10],
 
+  // 라운드 모드. 라운드마다 순서대로 돈다(맵 로테이션과 별개).
+  //  deathmatch: 개인전(기존). survival: 협동 생존 — 사람·봇끼리는 서로 피해가 없고, 끝없는 해골 웨이브를 함께 버틴다.
+  MODE_ROTATION: ["deathmatch", "deathmatch", "survival"],
+  SURVIVAL_ROUND_DURATION: 6 * 60 * 1000, // 생존전 라운드 길이(ms)
+  SURVIVAL_FIRST_WAVE_DELAY: 6 * 1000, // 생존전 시작 후 첫 웨이브까지(ms)
+  SURVIVAL_WAVE_BREAK: 7 * 1000, // 웨이브를 전멸시킨 뒤 다음 웨이브까지 쉬는 시간(ms)
+  SURVIVAL_BASE_COUNT: 5, // 1웨이브 마릿수
+  SURVIVAL_COUNT_PER_WAVE: 2, // 웨이브마다 늘어나는 마릿수
+  SURVIVAL_PER_COMBATANT: 1, // 전투원 1명당 추가 마릿수
+  SURVIVAL_HP_GROWTH: 0.12, // 웨이브마다 몬스터 체력 증가율(1웨이브 기준 +12%씩)
+  SURVIVAL_SPEED_GROWTH: 0.04, // 웨이브마다 이동 속도 증가율(최대 +60%)
+  SURVIVAL_SPAWN_BATCH: 4, // 한 번에 솟는 수(나머지는 1.2초 간격으로 나눠 등장)
+
+  // 순위표(사람만). datas/leaderboard.json 에 날짜(KST)별로 남긴다.
+  LEADERBOARD_KEEP_DAYS: 14,
+  LEADERBOARD_TOP: 10,
+  NAME_MAX_LENGTH: 12,
+
+  // 봇 채팅. 사람이 한 명도 없으면 봇은 말하지 않는다.
+  BOT_CHAT_MIN_GAP: 3500, // 봇 채팅끼리 최소 간격(ms, 전체)
+  BOT_CHAT_PER_MINUTE: 8, // 1분에 봇이 말하는 최대 횟수(전체)
+  BOT_CHAT_IDLE_MIN: 70 * 1000, // 사람이 있을 때 잡담 간격(ms)
+  BOT_CHAT_IDLE_MAX: 160 * 1000,
+  // 사람 채팅에 Claude 로 대답하기(키 파일이 있을 때만). 비용 상한.
+  BOT_LLM_MODEL: "claude-haiku-5-5",
+  BOT_LLM_DAILY_LIMIT: 300, // 하루(KST) 최대 호출 수
+  BOT_LLM_PER_MINUTE: 6,
+  BOT_LLM_REPLY_CHANCE: 0.75, // 봇 이름을 부르지 않은 사람 채팅에 대답할 확률(부르면 항상)
+
   // 채팅
   CHAT_HISTORY_LIMIT: 100, // 보관/전송할 최근 채팅 수
+  CHAT_MAX_LENGTH: 120, // 사람 채팅 최대 길이
 };

@@ -1,7 +1,8 @@
 # shoot-game VM (10.10.10.221). TLS is terminated by the nginx gateway LXC, which proxies
 #   shootgame.kimhwan.com    -> http://10.10.10.221:80    (web: static client)
 #   ws.shootgame.kimhwan.com -> http://10.10.10.221:8080  (server: WebSocket)
-# Deployed by Jenkins (WEB_TAG=<n> SERVER_TAG=<n> ./deploy.sh). Chat history persists in ./data.
+# Deployed by Jenkins (WEB_TAG=<n> SERVER_TAG=<n> ./deploy.sh). Chat history and the leaderboard persist in ./data.
+# secrets/anthropic-api-key (deploy 600) is the Claude key for bot replies; empty = rule-based replies only.
 name: shoot-game
 
 services:
@@ -23,6 +24,9 @@ services:
       - "10.10.10.221:8080:8080"
     volumes:
       - ./data:/app/shoot_game_server/datas
+    # 봇이 사람 채팅에 Claude 로 대답할 때 쓰는 키(없거나 비어 있으면 규칙 기반 대답만). deploy.sh 가 빈 파일이라도 만들어 둔다.
+    secrets:
+      - anthropic_api_key
     healthcheck:
       test:
         [
@@ -35,3 +39,7 @@ services:
       timeout: 5s
       start_period: 10s
       retries: 3
+
+secrets:
+  anthropic_api_key:
+    file: ./secrets/anthropic-api-key

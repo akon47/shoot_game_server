@@ -12,6 +12,8 @@ const config = require("./config");
 const state = require("./state");
 const net = require("./net");
 const rounds = require("./rounds");
+const leaderboard = require("./leaderboard");
+const botChat = require("./bot-chat");
 const {
   shootIntersection,
   getDistance,
@@ -168,6 +170,10 @@ function applyDamage(hitObject, damage, provider, providerId, weapon) {
   if (isProtected(hitObject)) {
     return;
   }
+  // 생존전은 협동: 사람·봇끼리는 피해가 없고 몬스터만 때린다
+  if (provider !== "monster" && rounds.getMode() === "survival") {
+    return;
+  }
 
   hitObject.hp -= damage;
 
@@ -199,11 +205,14 @@ function applyDamage(hitObject, damage, provider, providerId, weapon) {
     const victimStreak = hitObject.streak || 0;
     hitObject.streak = 0;
     rounds.announceKill(providerObject, hitObject, victimStreak);
+    leaderboard.recordKill(providerObject, providerObject.streak);
+    botChat.onKill(providerObject, hitObject);
   } else {
     hitObject.streak = 0;
   }
 
   hitObject.death++;
+  leaderboard.recordDeath(hitObject);
 
   // AI 등 서버가 직접 리스폰시키는 플레이어 (사람은 클라이언트가 user_init 으로 리스폰)
   if (hitObject.respawn) {

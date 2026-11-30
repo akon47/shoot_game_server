@@ -7,7 +7,8 @@ const config = require("./config");
 const state = require("./state");
 const net = require("./net");
 const combat = require("./combat");
-const chatStore = require("./chat-store");
+const rounds = require("./rounds");
+const botChat = require("./bot-chat");
 const {
   getWalkableRandomPosition,
   setRandomDestinationPath,
@@ -69,18 +70,6 @@ function pickAiName() {
     return "Guest" + Math.floor(Math.random() * 1000);
   }
   return candidates[Math.floor(Math.random() * candidates.length)];
-}
-
-// AI가 보내는 채팅도 유저 채팅과 동일하게 브로드캐스트하고 기록에 남긴다
-function sendAiChat(aiPlayer, text) {
-  const chatData = {
-    id: aiPlayer.id,
-    name: aiPlayer.name,
-    chat: text,
-    date: Date.now(),
-  };
-  net.sendAll("user_chat", chatData);
-  chatStore.append(chatData);
 }
 
 function pickRandom(pool) {
@@ -147,17 +136,8 @@ function createAiPlayer(name) {
   net.sendAll("user_connected", buildUserConnectedData(aiPlayer));
   net.broadcastUserCount();
 
-  // 입장 후 잠시 뒤에 가끔 인사를 한다
-  if (Math.random() < config.AI_GREETING_CHANCE) {
-    setTimeout(
-      function () {
-        if (aiPlayers[id]) {
-          sendAiChat(aiPlayer, pickRandom(config.AI_GREETINGS));
-        }
-      },
-      1500 + Math.random() * 3000,
-    );
-  }
+  // 입장 후 가끔 인사(사람이 있을 때만, bot-chat 이 속도·반복을 조절)
+  botChat.onBotJoined(aiPlayer);
 }
 
 function buildUserConnectedData(aiPlayer) {
@@ -209,10 +189,8 @@ function removeAiPlayer(id) {
 
 // 머무는 시간이 끝난 AI를 퇴장시킨다 (가끔 작별 인사 후 잠시 뒤에 나간다)
 function startAiLeave(aiPlayer) {
+  botChat.onBotLeaving(aiPlayer);
   aiPlayer.isLeaving = true;
-  if (Math.random() < config.AI_FAREWELL_CHANCE) {
-    sendAiChat(aiPlayer, pickRandom(config.AI_FAREWELLS));
-  }
   setTimeout(
     function () {
       removeAiPlayer(aiPlayer.id);
@@ -324,9 +302,15 @@ function pickTarget(inSightPlayers) {
   if (!inSightPlayers) {
     return undefined;
   }
-  // 거리순 정렬되어 있으므로 살아있는 가장 가까운 플레이어 선택
+  // 거리순 정렬되어 있으므로 살아있는 가장 가까운 플레이어 선택.
+  // 생존전(협동)에서는 몬스터만 노린다.
+  const monstersOnly = rounds.getMode() === "survival";
   for (let i = 0; i < inSightPlayers.length; i++) {
-    if (inSightPlayers[i].target.hp > 0) {
+    const target = inSightPlayers[i].target;
+    if (monstersOnly && !state.monsters[target.id]) {
+      continue;
+    }
+    if (target.hp > 0) {
       return inSightPlayers[i].target;
     }
   }

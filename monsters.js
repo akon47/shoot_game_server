@@ -19,6 +19,8 @@ const {
   isWalkablePosition,
 } = require("./map-helper");
 const { getDistance } = require("./utils");
+const leaderboard = require("./leaderboard");
+const botChat = require("./bot-chat");
 
 const monsters = state.monsters;
 let monsterIdCount = 0;
@@ -27,6 +29,13 @@ let monsterIdCount = 0;
 let invasionActive = false;
 let invasionEndTime = 0;
 let spawnedAllWaves = false;
+
+// 생존전 진행 상태
+let survivalActive = false;
+let survivalWave = 0; // 지금 싸우는 웨이브 번호(1부터)
+let survivalToSpawn = 0; // 아직 솟지 않은 이번 웨이브 몬스터 수
+let survivalTimers = [];
+let survivalGeneration = 0; // 라운드가 바뀌면 늘려서 예전 타이머를 무시한다
 
 // ---------------------------------------------------------------------------
 // 스폰 / 제거 / 피격
@@ -53,10 +62,11 @@ function getMonsterSpawnPosition() {
   return getWalkableRandomPosition();
 }
 
-function spawnMonster() {
+function spawnMonster(hpScale, speedScale) {
   if (state.countPlayers(monsters) >= config.INVASION_MAX_ALIVE) {
-    return;
+    return false;
   }
+  const hp = Math.round(config.MONSTER_HP * (hpScale || 1));
   const position = getMonsterSpawnPosition();
   const id = "MONSTER_" + monsterIdCount++;
   const monster = {
@@ -65,8 +75,9 @@ function spawnMonster() {
     y: position.y,
     width: 32,
     height: 32,
-    hp: config.MONSTER_HP,
-    maxHp: config.MONSTER_HP,
+    hp: hp,
+    maxHp: hp,
+    speed: config.MONSTER_MOVE_SPEED * (speedScale || 1),
     direction: Math.random() * 360 - 180,
     destinationX: position.x,
     destinationY: position.y,
@@ -92,6 +103,7 @@ function spawnMonster() {
     maxHp: monster.maxHp,
     direction: Math.round(monster.direction),
   });
+  return true;
 }
 
 function removeMonster(id) {
@@ -129,9 +141,11 @@ function killMonster(monster, shooterId) {
     net.sendAll("user_kill", { id: killer.id, kill: killer.kill });
     killer.streak = (killer.streak || 0) + 1;
     rounds.announceKill(killer, monster, 0);
+    leaderboard.recordMonsterKill(killer, killer.streak);
   }
 
   checkInvasionCleared();
+  checkSurvivalWaveCleared();
 }
 
 // ---------------------------------------------------------------------------
@@ -173,7 +187,7 @@ function stepMonster(monster) {
       monster.destinationX,
       monster.destinationY,
     );
-    if (config.MONSTER_MOVE_SPEED >= distance) {
+    if (monster.speed >= distance) {
       monster.x = monster.destinationX;
       monster.y = monster.destinationY;
     } else {
@@ -181,8 +195,8 @@ function stepMonster(monster) {
         monster.destinationY - monster.y,
         monster.destinationX - monster.x,
       );
-      monster.x += Math.cos(radian) * config.MONSTER_MOVE_SPEED;
-      monster.y += Math.sin(radian) * config.MONSTER_MOVE_SPEED;
+      monster.x += Math.cos(radian) * monster.speed;
+      monster.y += Math.sin(radian) * monster.speed;
       monster.direction = (radian / Math.PI) * 180;
     }
   } else if (monster.isPathMovingActive) {
@@ -314,7 +328,7 @@ function spawnWave(index) {
 }
 
 function startInvasion() {
-  if (invasionActive) {
+  if (invasionActive || survivalActive || rounds.getMode() === "survival") {
     return;
   }
   invasionActive = true;
@@ -322,6 +336,7 @@ function startInvasion() {
   invasionEndTime =
     Date.now() + config.INVASION_WARN_DELAY + config.INVASION_DURATION_MAX;
   net.sendServerNotice("invasion_incoming", {});
+  botChat.onInvasion(true);
   setTimeout(function () {
     spawnWave(0);
   }, config.INVASION_WARN_DELAY);
@@ -344,6 +359,7 @@ function endInvasion(cleared) {
   clearAllMonsters();
   if (cleared) {
     net.sendServerNotice("invasion_cleared", {});
+    botChat.onInvasion(false);
   }
 }
 
@@ -370,6 +386,77 @@ function scheduleNextInvasion() {
 }
 
 // ---------------------------------------------------------------------------
+// 생존전: 웨이브를 전멸시키면 잠깐 쉬고 더 많고 단단한 웨이브가 온다. 라운드가 끝날 때까지 계속.
+// ---------------------------------------------------------------------------
+
+function survivalLater(fn, delay) {
+  const generation = survivalGeneration;
+  survivalTimers.push(
+    setTimeout(function () {
+      if (survivalActive && generation === survivalGeneration) {
+        fn();
+      }
+    }, delay),
+  );
+}
+
+function startSurvivalWave() {
+  survivalWave++;
+  survivalToSpawn =
+    config.SURVIVAL_BASE_COUNT +
+    (survivalWave - 1) * config.SURVIVAL_COUNT_PER_WAVE +
+    combatantCount() * config.SURVIVAL_PER_COMBATANT;
+  net.sendServerNotice("wave_start", { wave: survivalWave, count: survivalToSpawn });
+  net.sendAll("wave_info", { wave: survivalWave, cleared: survivalWave - 1, remaining: survivalToSpawn });
+  spawnSurvivalBatch();
+}
+
+function spawnSurvivalBatch() {
+  const hpScale = 1 + (survivalWave - 1) * config.SURVIVAL_HP_GROWTH;
+  const speedScale = Math.min(1.6, 1 + (survivalWave - 1) * config.SURVIVAL_SPEED_GROWTH);
+  let spawned = 0;
+  while (survivalToSpawn > 0 && spawned < config.SURVIVAL_SPAWN_BATCH) {
+    if (!spawnMonster(hpScale, speedScale)) {
+      break; // 동시 상한: 나머지는 잠시 뒤에
+    }
+    survivalToSpawn--;
+    spawned++;
+  }
+  if (survivalToSpawn > 0) {
+    survivalLater(spawnSurvivalBatch, 1200);
+  }
+}
+
+function checkSurvivalWaveCleared() {
+  if (!survivalActive || survivalToSpawn > 0 || state.countPlayers(monsters) > 0) {
+    return;
+  }
+  rounds.setSurvivalWave(survivalWave);
+  net.sendServerNotice("wave_cleared", { wave: survivalWave });
+  net.sendAll("wave_info", { wave: survivalWave, cleared: survivalWave, remaining: 0 });
+  botChat.onWaveCleared(survivalWave);
+  survivalLater(startSurvivalWave, config.SURVIVAL_WAVE_BREAK);
+}
+
+function stopSurvival() {
+  survivalActive = false;
+  survivalGeneration++;
+  survivalTimers.forEach(clearTimeout);
+  survivalTimers = [];
+  survivalWave = 0;
+  survivalToSpawn = 0;
+}
+
+// 새 라운드 시작(rounds 의 onRoundStart 훅)
+function onRoundStart(mode) {
+  stopSurvival();
+  if (mode === "survival") {
+    survivalActive = true;
+    survivalLater(startSurvivalWave, config.SURVIVAL_FIRST_WAVE_DELAY);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // 외부 인터페이스
 // ---------------------------------------------------------------------------
 
@@ -393,6 +480,7 @@ function getMonstersSnapshot() {
 function resetForNewMap() {
   invasionActive = false;
   spawnedAllWaves = false;
+  stopSurvival();
   clearAllMonsters();
 }
 
@@ -425,8 +513,14 @@ function start() {
   }, 1000 / 30);
 }
 
+function getSurvivalStatus() {
+  return survivalActive ? { wave: survivalWave, cleared: rounds.getSurvivalWave(), remaining: survivalToSpawn + state.countPlayers(monsters) } : null;
+}
+
 module.exports = {
   start,
   getMonstersSnapshot,
+  getSurvivalStatus,
   resetForNewMap,
+  onRoundStart,
 };

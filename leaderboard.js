@@ -15,7 +15,9 @@ try {
   if (fs.existsSync(filePath)) {
     const loaded = JSON.parse(fs.readFileSync(filePath, "utf8"));
     if (loaded && typeof loaded === "object") {
-      data.days = loaded.days || {};
+      Object.keys(loaded.days || {}).forEach(function (day) {
+        data.days[day] = Object.assign(Object.create(null), loaded.days[day]);
+      });
       data.survival = Array.isArray(loaded.survival) ? loaded.survival : [];
     }
   }
@@ -45,7 +47,8 @@ function isRecordable(player) {
 function entry(name) {
   const day = kstDay(0);
   if (!data.days[day]) {
-    data.days[day] = {};
+    // 닉네임이 그대로 키가 된다. "__proto__" 같은 이름이 물려받은 속성으로 읽히지 않게 빈 객체를 쓴다.
+    data.days[day] = Object.create(null);
     prune();
   }
   if (!data.days[day][name]) {
@@ -136,7 +139,7 @@ function score(e) {
 }
 
 function ranking(days) {
-  const sum = {};
+  const sum = Object.create(null);
   days.forEach(function (day) {
     const d = data.days[day] || {};
     Object.keys(d).forEach(function (name) {

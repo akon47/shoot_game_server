@@ -6,6 +6,13 @@
 module.exports = {
   PORT: Number(process.env.PORT) || 8080,
 
+  // 클라이언트 입력의 한계 (input.js)
+  MESSAGE_MAX_BYTES: 16 * 1024, // 클라이언트 메시지 1건의 최대 크기
+  PLAYER_SPEED_MAX: 20, // 받아들이는 최대 속도(px/프레임). 실제 이동 속도보다 넉넉하다
+  PLAYER_WEAPONS: ["knife", "flashlight", "handgun", "rifle", "shotgun"], // 클라이언트 player_class.js 의 무기 이름
+  CHAT_BURST: 5, // 한 사람이 CHAT_BURST_WINDOW 동안 보낼 수 있는 채팅 수
+  CHAT_BURST_WINDOW: 5 * 1000,
+
   // 전투
   SPAWN_PROTECTION_DURATION: 3000, // 스폰/리스폰 직후 무적 시간(ms). 클라이언트 system_class.js 와 동일 값 유지
   SHOTGUN_PELLET_COUNT: 7, // 샷건 1회 발사 펠릿 수. 클라이언트 player_class.js 와 동일 값 유지

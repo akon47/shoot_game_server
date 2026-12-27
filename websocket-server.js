@@ -5,6 +5,7 @@
 
 const http = require("http");
 const WebSocketServer = require("ws").Server;
+const config = require("./config");
 
 module.exports = function createWebSocketServer(port) {
   // 운영 배포(HTTPS/WSS) 시 letsencrypt 인증서를 사용한다:
@@ -25,5 +26,8 @@ module.exports = function createWebSocketServer(port) {
   server.listen(port);
   console.log("websocket server listening on port " + port);
 
-  return new WebSocketServer({ server: server });
+  return new WebSocketServer({
+    server: server,
+    maxPayload: config.MESSAGE_MAX_BYTES,
+  });
 };

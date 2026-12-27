@@ -289,6 +289,14 @@ module.exports = {
     }
   },
   getActiveMapName: () => activeMapName,
+  // 지금 맵의 크기(px)
+  getActiveMapSize: () => {
+    const mapData = getActiveMap().mapData;
+    return {
+      width: mapData.width * mapData.tile_width,
+      height: mapData.height * mapData.tile_height,
+    };
+  },
   getMapSegments: () => getActiveMap().segments,
   getWalkableRandomPosition: () => {
     const map = getActiveMap();

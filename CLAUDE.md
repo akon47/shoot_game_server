@@ -38,6 +38,7 @@ npm start          # 서버 실행 (node server.js, 포트 8080)
 | 파일 | 역할 |
 |---|---|
 | `server.js` | 진입점. WebSocket 연결 수락 + 클라이언트 메시지 라우팅만 담당 |
+| `input.js` | 클라이언트가 보낸 값을 거르는 곳. 로그인이 없어 누구나 아무 메시지나 보낼 수 있으므로, 좌표·속도·무기·탄착점 등은 반드시 여기를 거친 값만 쓴다(빠진 값·맵 밖 좌표로 서버가 죽지 않게) |
 | `config.js` | 모든 튜닝 상수 (전투/AI/아이템/라운드/채팅). 클라이언트와 동일 값 유지 항목 주석 표시 |
 | `state.js` | 공유 컬렉션 `clients`/`aiPlayers`/`monsters` + `forEachPlayer`/`countPlayers`/`resolvePlayer` 헬퍼 |
 | `net.js` | `sendAll`(브로드캐스트), `sendTo`(개별), `sendServerChat`, `broadcastUserCount` |

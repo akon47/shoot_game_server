@@ -24,6 +24,7 @@ const rounds = require("./rounds");
 const mapHelper = require("./map-helper");
 const leaderboard = require("./leaderboard");
 const botChat = require("./bot-chat");
+const input = require("./input");
 
 const wss = require("./websocket-server")(config.PORT);
 
@@ -55,6 +56,7 @@ wss.on("connection", function connection(ws) {
     greeted: false,
     streak: 0,
     invincibleUntil: 0,
+    chatTimes: [],
   };
   state.clients[id] = client;
   state.clients.push(id);
@@ -84,7 +86,21 @@ wss.on("connection", function connection(ws) {
     if (!msg || typeof msg.type !== "string") {
       return;
     }
-    handleMessage(client, msg, message);
+    // 데이터가 없거나 객체가 아니면 빈 객체로 본다. 값 하나하나는 input.js 가 거른다.
+    if (!msg.data || typeof msg.data !== "object") {
+      msg.data = {};
+    }
+    try {
+      handleMessage(client, msg);
+    } catch (error) {
+      // 한 사람의 메시지 때문에 모두의 게임이 멈추지 않게 한다
+      console.error("failed to handle " + msg.type.slice(0, 40) + " from " + id + ":", error);
+    }
+  });
+
+  // 규칙에 어긋난 프레임(너무 큰 메시지 등)은 ws 가 연결을 끊는다. 처리기가 없으면 예외로 번진다.
+  ws.on("error", function (error) {
+    console.error("connection error from " + id + ": " + error.message);
   });
 
   ws.on("close", function disconnection() {
@@ -122,27 +138,36 @@ function buildPlayerSnapshot(player) {
   };
 }
 
-function handleMessage(client, msg, rawMessage) {
+// 짧은 동안 채팅을 쏟아내면 넘친 만큼 버린다(채팅은 파일에도 남는다)
+function isChatAllowed(client) {
+  const now = Date.now();
+  client.chatTimes = client.chatTimes.filter(function (time) {
+    return now - time < config.CHAT_BURST_WINDOW;
+  });
+  if (client.chatTimes.length >= config.CHAT_BURST) {
+    return false;
+  }
+  client.chatTimes.push(now);
+  return true;
+}
+
+function handleMessage(client, msg) {
   const id = client.id;
 
   switch (msg.type) {
     case "echo":
-      client.ws.send(rawMessage);
+      client.ws.send(JSON.stringify(msg));
       break;
 
     case "user_init":
-      if (!msg.data) {
-        break;
-      }
-      client.x = msg.data.x;
-      client.y = msg.data.y;
-      client.speedX = msg.data.speedX;
-      client.speedY = msg.data.speedY;
+      Object.assign(client, input.position(msg.data, client));
+      client.speedX = input.speed(msg.data.speedX);
+      client.speedY = input.speed(msg.data.speedY);
       client.name = leaderboard.cleanName(msg.data.name);
       client.spawned = true;
-      client.direction = msg.data.direction;
-      client.character = msg.data.character;
-      client.weapon = msg.data.weapon;
+      client.direction = input.direction(msg.data.direction, 0);
+      client.character = input.character(msg.data.character, 0);
+      client.weapon = input.weapon(msg.data.weapon, "handgun");
       client.hp = 100.0;
       // 접속/리스폰 직후 스폰 무적 부여
       combat.grantSpawnProtection(client);
@@ -165,8 +190,7 @@ function handleMessage(client, msg, rawMessage) {
       break;
 
     case "user_position":
-      client.x = msg.data.x;
-      client.y = msg.data.y;
+      Object.assign(client, input.position(msg.data, client));
       // 이동 중에는 speed 로 보간하므로 멈췄을 때만 위치를 확정 전파한다
       if (client.speedX === 0 && client.speedY === 0) {
         net.sendAll("user_position", { id: id, x: client.x, y: client.y });
@@ -174,8 +198,8 @@ function handleMessage(client, msg, rawMessage) {
       break;
 
     case "user_speed":
-      client.speedX = msg.data.speedX;
-      client.speedY = msg.data.speedY;
+      client.speedX = input.speed(msg.data.speedX);
+      client.speedY = input.speed(msg.data.speedY);
       net.sendAll("user_speed", {
         id: id,
         speedX: client.speedX,
@@ -184,14 +208,17 @@ function handleMessage(client, msg, rawMessage) {
       break;
 
     case "user_name":
-      client.name = leaderboard.cleanName(msg.data && msg.data.name);
+      client.name = leaderboard.cleanName(msg.data.name);
       net.sendAll("user_name", { id: id, name: client.name });
       break;
 
     case "user_chat": {
-      const raw = msg.data && typeof msg.data.chat === "string" ? msg.data.chat.trim() : "";
+      const raw = typeof msg.data.chat === "string" ? msg.data.chat.trim() : "";
       if (!raw || raw.charAt(0) === "/") {
         // "/" 로 시작하는 메시지는 명령어로 예약 (아직 미구현)
+        break;
+      }
+      if (!isChatAllowed(client)) {
         break;
       }
       const text = raw.slice(0, config.CHAT_MAX_LENGTH);
@@ -215,53 +242,64 @@ function handleMessage(client, msg, rawMessage) {
       break;
 
     case "user_direction":
-      client.direction = msg.data.direction;
+      client.direction = input.direction(msg.data.direction, client.direction);
       net.sendAll("user_direction", { id: id, direction: client.direction });
       break;
 
     case "user_character":
-      client.character = msg.data.character;
+      client.character = input.character(msg.data.character, client.character);
       net.sendAll("user_character", { id: id, character: client.character });
       break;
 
     case "user_weapon":
-      client.weapon = msg.data.weapon;
+      client.weapon = input.weapon(msg.data.weapon, client.weapon);
       net.sendAll("user_weapon", { id: id, weapon: client.weapon });
       break;
 
     case "user_shoot": {
       // targetPoints: 샷건은 펠릿별 탄도 배열, 그 외 무기는 1개짜리 배열
-      const targetPoints = msg.data.targetPoints
-        ? msg.data.targetPoints
-        : [msg.data.targetPoint];
+      const targetPoints = input.targetPoints(msg.data);
+      const muzzlePoint = input.point(msg.data.muzzlePoint);
+      const weapon = input.weapon(msg.data.weapon, client.weapon);
+      if (!client.spawned || !muzzlePoint || targetPoints.length === 0) {
+        break;
+      }
       for (let i = 0; i < targetPoints.length; i++) {
         combat.shootProcess(
           id,
-          msg.data.weapon,
+          weapon,
           "user",
-          msg.data.muzzlePoint.x,
-          msg.data.muzzlePoint.y,
+          muzzlePoint.x,
+          muzzlePoint.y,
           targetPoints[i].x,
           targetPoints[i].y,
         );
       }
       net.sendAll("user_shoot", {
         id: id,
-        weapon: msg.data.weapon,
-        muzzlePoint: msg.data.muzzlePoint,
+        weapon: weapon,
+        muzzlePoint: muzzlePoint,
         targetPoints: targetPoints,
-        angle: msg.data.angle,
+        angle: input.finite(msg.data.angle, 0),
       });
       break;
     }
 
-    case "user_melee_attack":
-      combat.meleeAttackProcess(id, "user", msg.data.weapon);
-      net.sendAll("user_melee_attack", { id: id, weapon: msg.data.weapon });
+    case "user_melee_attack": {
+      if (!client.spawned) {
+        break;
+      }
+      const weapon = input.weapon(msg.data.weapon, client.weapon);
+      combat.meleeAttackProcess(id, "user", weapon);
+      net.sendAll("user_melee_attack", { id: id, weapon: weapon });
       break;
+    }
 
     case "user_reload":
-      net.sendAll("user_reload", { id: id, weapon: msg.data.weapon });
+      net.sendAll("user_reload", {
+        id: id,
+        weapon: input.weapon(msg.data.weapon, client.weapon),
+      });
       break;
 
     case "user_disconnected":

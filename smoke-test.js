@@ -51,6 +51,16 @@ ws.on("message", function (raw) {
       send("user_melee_attack", { weapon: "knife" });
       // 장전
       send("user_reload", { weapon: "shotgun" });
+
+      // 빠졌거나 종류가 다른 값. 서버는 이것들을 버리고 계속 돌아야 한다(뒤의 확인이 그대로 통과해야 한다).
+      ws.send("not json");
+      ws.send("null");
+      ["user_position", "user_speed", "user_shoot", "user_init"].forEach(function (type) {
+        send(type);
+        send(type, null);
+        send(type, { x: "a", y: -1e9, speedX: {}, targetPoints: [null, { x: 1 }] });
+      });
+      send("user_position", { x: 1000, y: 1000 });
     }, 500);
 
     setTimeout(function () {
